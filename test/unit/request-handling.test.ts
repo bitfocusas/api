@@ -361,9 +361,11 @@ describe('Request handling', () => {
 			})
 			expect(res.body).not.toContain('secret')
 			expect(logs).toContainEqual([
-				expect.objectContaining({ response: { id: '1', password: 'secret' } }),
+				{ errors: [expect.objectContaining({ code: 'unrecognized_keys', keys: ['password'] })] },
 				'Response validation failed',
 			])
+			// The rejected response is never logged, so secrets in it don't end up in log storage
+			expect(JSON.stringify(logs)).not.toContain('secret')
 		})
 
 		it('should return 500 when a non-object response is invalid', async () => {

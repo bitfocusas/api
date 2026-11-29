@@ -11,6 +11,7 @@ import swaggerUi from '@fastify/swagger-ui'
 import rateLimit from '@fastify/rate-limit'
 import fastifyMetrics, { type IMetricsPluginRegisterOptions } from 'fastify-metrics'
 import { serializerCompiler, validatorCompiler, jsonSchemaTransform } from 'fastify-type-provider-zod'
+import { createHash, timingSafeEqual } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { z } from 'zod'
 import { createStandardResponses, ValidationError, ResponseValidationError, NotFoundError } from './validate.js'
@@ -23,6 +24,36 @@ const metricsPlugin = 'default' in metricsModule ? metricsModule.default : metri
 
 /** Token accepted by default in development, so that authenticated endpoints work out of the box */
 const DEVELOPMENT_TOKEN = 'development-token-change-in-production'
+
+/**
+ * Oldest Fastify release without known security advisories (GHSA-389g-gv7q-r4x8 was fixed in 5.12.6).
+ * Only checked for instances passed in through `config.fastify`; our own dependency range is already above it.
+ */
+const MIN_PATCHED_FASTIFY_VERSION = '5.12.6'
+
+/** Whether a semver version (major.minor.patch, prerelease ignored) is older than `minimum` */
+function isVersionOlder(version: string, minimum: string): boolean {
+	const parse = (v: string) =>
+		v
+			.split('-')[0]
+			.split('.')
+			.map((part) => Number.parseInt(part, 10) || 0)
+	const actual = parse(version)
+	const wanted = parse(minimum)
+	for (let i = 0; i < wanted.length; i++) {
+		if ((actual[i] ?? 0) !== wanted[i]) return (actual[i] ?? 0) < wanted[i]
+	}
+	return false
+}
+
+/**
+ * Compare tokens in constant time. Both sides are hashed first, so that neither the
+ * contents nor the length of the configured token leak through response timing.
+ */
+function tokensMatch(provided: string, expected: string): boolean {
+	const digest = (value: string) => createHash('sha256').update(value).digest()
+	return timingSafeEqual(digest(provided), digest(expected))
+}
 
 export type LogLevel = 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'silent'
 
@@ -307,6 +338,16 @@ export class APIServer<TAuthContext = undefined> {
 			// Attach to the user's Fastify instance; they are responsible for starting/stopping it
 			this.fastify = config.fastify
 			this.ownsFastifyInstance = false
+
+			// The caller's Fastify serves the requests, so its version matters rather than ours. A process
+			// warning is used rather than the Fastify logger, which is often disabled on custom instances
+			const version = config.fastify.version
+			if (typeof version === 'string' && isVersionOlder(version, MIN_PATCHED_FASTIFY_VERSION)) {
+				process.emitWarning(
+					`The Fastify instance passed to APIServer is version ${version}, which has known security vulnerabilities. Upgrade fastify to ${MIN_PATCHED_FASTIFY_VERSION} or later.`,
+					{ code: 'BITFOCUSAS_API_OUTDATED_FASTIFY' },
+				)
+			}
 		} else {
 			this.ownsFastifyInstance = true
 
@@ -498,10 +539,9 @@ export class APIServer<TAuthContext = undefined> {
 			// Validate the response before sending, so that invalid or leaky data is never serialized
 			const responseResult = applyStrict(endpointConfig.response).safeParse(result)
 			if (!responseResult.success) {
-				request.log.error(
-					{ errors: responseResult.error.issues, response: result },
-					'Response validation failed',
-				)
+				// Only the issues are logged: the response itself may hold secrets or personal data,
+				// which is often exactly why it failed strict validation
+				request.log.error({ errors: responseResult.error.issues }, 'Response validation failed')
 				throw new ResponseValidationError(
 					responseResult.error.issues.map((err: z.core.$ZodIssue) => ({
 						field: err.path.join('.') || 'root',
@@ -662,8 +702,8 @@ export class APIServer<TAuthContext = undefined> {
 				request.auth = result.context
 			}
 		} else {
-			// Simple string comparison
-			if (token !== this.config.apiToken) {
+			// Static token, compared in constant time
+			if (!tokensMatch(token, this.config.apiToken)) {
 				return reply.code(403).send({
 					statusCode: 403,
 					error: 'Forbidden',

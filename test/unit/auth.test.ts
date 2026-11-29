@@ -40,6 +40,19 @@ describe('Authentication', () => {
 			).toBe(403)
 		})
 
+		it.each(['secre', 'secret2', 'Secret', 'x'.repeat(10_000)])(
+			'should reject the near-miss token %#',
+			async (token) => {
+				const server = createServer({ apiToken: 'secret' })
+				addProtected(server)
+
+				const res = await server.instance.inject({ url: '/protected', headers: bearer(token) })
+
+				expect(res.statusCode).toBe(403)
+				expect(res.json().message).toBe('Invalid token')
+			},
+		)
+
 		it.each([
 			['missing header', undefined, 401, 'Missing authorization header'],
 			['wrong scheme', 'Basic abc', 401, 'Invalid authorization header format. Expected: Bearer <token>'],

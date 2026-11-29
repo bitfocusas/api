@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest'
+import { describe, it, expect, afterEach, vi } from 'vitest'
 import { z } from 'zod'
 import supertest from 'supertest'
 import fastify from 'fastify'
@@ -579,6 +579,40 @@ describe('APIServer', () => {
 	})
 
 	describe('Custom Fastify Instance', () => {
+		function fastifyReportingVersion(version: string) {
+			const instance = fastify({ logger: false })
+			Object.defineProperty(instance, 'version', { get: () => version })
+			return instance
+		}
+
+		it('should emit a warning when the provided Fastify instance has known vulnerabilities', async () => {
+			const emitWarning = vi.spyOn(process, 'emitWarning').mockImplementation(() => {})
+			const customFastify = fastifyReportingVersion('5.12.5')
+			try {
+				server = new APIServer({ fastify: customFastify, metricsEnabled: false })
+
+				expect(emitWarning).toHaveBeenCalledWith(expect.stringContaining('version 5.12.5'), {
+					code: 'BITFOCUSAS_API_OUTDATED_FASTIFY',
+				})
+			} finally {
+				emitWarning.mockRestore()
+				await customFastify.close()
+			}
+		})
+
+		it.each(['5.12.6', '5.13.0-rc.1', '6.0.0'])('should not warn about Fastify %s', async (version) => {
+			const emitWarning = vi.spyOn(process, 'emitWarning').mockImplementation(() => {})
+			const customFastify = fastifyReportingVersion(version)
+			try {
+				server = new APIServer({ fastify: customFastify, metricsEnabled: false })
+
+				expect(emitWarning).not.toHaveBeenCalled()
+			} finally {
+				emitWarning.mockRestore()
+				await customFastify.close()
+			}
+		})
+
 		it('should work with provided Fastify instance', async () => {
 			const customFastify = fastify({ logger: false })
 

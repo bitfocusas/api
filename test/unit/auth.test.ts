@@ -313,6 +313,7 @@ describe('Authentication', () => {
 		})
 
 		it.each([
+			['empty header', ''],
 			['malformed header', 'Token x'],
 			['invalid token', 'Bearer nope'],
 		])('should not be consulted for a %s', async (_name, authorization) => {

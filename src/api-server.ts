@@ -698,7 +698,7 @@ export class APIServer<TAuthContext = undefined> {
 	): Promise<void> => {
 		const authHeader = request.headers.authorization
 
-		if (!authHeader) {
+		if (authHeader === undefined) {
 			if (this.config.anonymousAuth) {
 				const result = await this.config.anonymousAuth(request)
 				if (result.valid) {

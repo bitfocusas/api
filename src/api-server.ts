@@ -170,6 +170,15 @@ export type ApiTokenValidator<TContext = unknown> = (
 ) => Promise<AuthValidationResult<TContext>> | AuthValidationResult<TContext>
 
 /**
+ * Handler for a request to an authenticated endpoint that has no Authorization header
+ * @param request - The Fastify request object
+ * @returns Promise resolving to validation result with optional typed context
+ */
+export type AnonymousAuthHandler<TContext = unknown> = (
+	request: FastifyRequest,
+) => Promise<AuthValidationResult<TContext>> | AuthValidationResult<TContext>
+
+/**
  * Configuration options for the API server
  */
 export interface APIServerConfig<TAuthContext = unknown> {
@@ -208,6 +217,14 @@ export interface APIServerConfig<TAuthContext = unknown> {
 	 * - Function: Custom validation logic with typed context
 	 */
 	apiToken?: string | ApiTokenValidator<TAuthContext>
+	/**
+	 * Decides whether a request with no Authorization header may use authenticated endpoints, instead of always
+	 * rejecting it with 401. Return `{ valid: true, context }` to let it through, for example while an application
+	 * has no credentials set up yet. `{ valid: false }` rejects it with 401 as usual.
+	 * A request that sends a malformed or invalid token is still rejected, this is not consulted for it.
+	 * (default: none, requests without a token are always rejected)
+	 */
+	anonymousAuth?: AnonymousAuthHandler<TAuthContext>
 	/** Rate limit max requests per window (default: 100) */
 	rateLimitMax?: number
 	/** Rate limit time window (default: 15m) */
@@ -321,8 +338,11 @@ export interface EndpointConfig<
  */
 export class APIServer<TAuthContext = undefined> {
 	private fastify: FastifyInstance
-	private config: Required<Omit<APIServerConfig<TAuthContext>, 'apiToken' | 'fastify' | 'trustProxy'>> & {
+	private config: Required<
+		Omit<APIServerConfig<TAuthContext>, 'apiToken' | 'anonymousAuth' | 'fastify' | 'trustProxy'>
+	> & {
 		apiToken?: string | ApiTokenValidator<TAuthContext>
+		anonymousAuth?: AnonymousAuthHandler<TAuthContext>
 		fastify?: FastifyInstance
 		trustProxy?: string | string[] | boolean
 	}
@@ -343,6 +363,7 @@ export class APIServer<TAuthContext = undefined> {
 			// The well-known development token is never accepted in production
 			apiToken:
 				config.apiToken ?? process.env.API_TOKEN ?? (env === 'development' ? DEVELOPMENT_TOKEN : undefined),
+			anonymousAuth: config.anonymousAuth,
 			rateLimitMax: config.rateLimitMax ?? Number.parseInt(process.env.RATE_LIMIT_MAX || '100', 10),
 			rateLimitWindow: config.rateLimitWindow ?? process.env.RATE_LIMIT_WINDOW ?? '15m',
 			rateLimitAllow: config.rateLimitAllow ?? [],
@@ -511,8 +532,9 @@ export class APIServer<TAuthContext = undefined> {
 	 * Get the server configuration
 	 */
 	get serverConfig(): Readonly<
-		Required<Omit<APIServerConfig<TAuthContext>, 'apiToken' | 'fastify' | 'trustProxy'>> & {
+		Required<Omit<APIServerConfig<TAuthContext>, 'apiToken' | 'anonymousAuth' | 'fastify' | 'trustProxy'>> & {
 			apiToken?: string | ApiTokenValidator<TAuthContext>
+			anonymousAuth?: AnonymousAuthHandler<TAuthContext>
 			fastify?: FastifyInstance
 			trustProxy?: string | string[] | boolean
 		}
@@ -677,6 +699,16 @@ export class APIServer<TAuthContext = undefined> {
 		const authHeader = request.headers.authorization
 
 		if (!authHeader) {
+			if (this.config.anonymousAuth) {
+				const result = await this.config.anonymousAuth(request)
+				if (result.valid) {
+					if (result.context !== undefined) {
+						request.auth = result.context
+					}
+					return
+				}
+			}
+
 			return reply.code(401).send({
 				statusCode: 401,
 				error: 'Unauthorized',

@@ -522,6 +522,23 @@ app.instance.register(async (scope) => {
 });
 ```
 
+#### Allowing Requests Without a Token
+
+By default a request to an authenticated endpoint without an `Authorization` header gets a 401. Set `anonymousAuth` to decide for yourself, for example to leave an application open until its owner has set up credentials:
+
+```typescript
+const app = new APIServer<AuthContext>({
+  apiToken: async (token) => validateTokenInDatabase(token),
+  // Called only when there is no Authorization header
+  anonymousAuth: async () => {
+    if (await hasAnyUsers()) return { valid: false }; // 401 as usual
+    return { valid: true, context: { userId: 'setup', role: 'admin', permissions: [] } };
+  },
+});
+```
+
+A request that sends a malformed or invalid token is always rejected, `anonymousAuth` is not called for it.
+
 ### `app.instance`
 
 Access the underlying Fastify instance for advanced use cases.

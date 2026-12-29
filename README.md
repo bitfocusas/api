@@ -173,7 +173,7 @@ const app = new APIServer({
   rateLimitMax: 100,            // Max requests per window (default: 100)
   rateLimitWindow: '15m',       // Rate limit window (default: 15m)
   metricsEnabled: true,         // Enable /metrics endpoint (default: true)
-  corsOrigin: '*',              // CORS origin, or false to send no CORS headers (default: *)
+  corsOrigin: '*',              // CORS origin, or false to send no CORS headers (default: *). This doesn't block simple cross-origin requests such as form posts, so endpoints which change state still need CSRF protection
 });
 
 await app.start(); // Library manages server lifecycle

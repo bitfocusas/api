@@ -190,8 +190,13 @@ export interface APIServerConfig<TAuthContext = unknown> {
 	logLevel?: LogLevel
 	/**
 	 * CORS origin (default: *)
-	 * Set to `false` to not send any CORS headers, so browsers only let pages from the same origin use the api.
-	 * The `CORS_ORIGIN` env var can be set to `false` for the same
+	 * Set to `false` to not send any CORS headers, so that scripts on other origins can't read responses or make
+	 * requests which need a preflight (eg json bodies). The `CORS_ORIGIN` env var can be set to `false` for the same.
+	 *
+	 * This does not stop browsers sending simple cross-origin requests, such as form submissions, which can still
+	 * change state. Endpoints which change state need their own CSRF protection.
+	 * When a Fastify instance is provided, this only stops the library registering CORS. Any CORS plugin already
+	 * registered on that instance still applies
 	 */
 	corsOrigin?: string | false
 	/** Trusted proxies */

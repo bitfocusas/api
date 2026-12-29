@@ -57,6 +57,14 @@ function tokensMatch(provided: string, expected: string): boolean {
 
 export type LogLevel = 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'silent'
 
+/**
+ * Read the CORS origin from an env var, where `false` turns CORS off
+ */
+function parseCorsOriginEnv(value: string | undefined): string | false | undefined {
+	if (value === 'false') return false
+	return value || undefined
+}
+
 function isPinoPrettyAvailable(): boolean {
 	try {
 		// pino-pretty is optional; only use it when the consumer has it installed
@@ -180,8 +188,17 @@ export interface APIServerConfig<TAuthContext = unknown> {
 	env?: 'development' | 'production'
 	/** Log level (default: info) - Only used if fastify is not provided */
 	logLevel?: LogLevel
-	/** CORS origin (default: *) */
-	corsOrigin?: string
+	/**
+	 * CORS origin (default: *)
+	 * Set to `false` to not send any CORS headers, so that scripts on other origins can't read responses or make
+	 * requests which need a preflight (eg json bodies). The `CORS_ORIGIN` env var can be set to `false` for the same.
+	 *
+	 * This does not stop browsers sending simple cross-origin requests, such as form submissions, which can still
+	 * change state. Endpoints which change state need their own CSRF protection.
+	 * When a Fastify instance is provided, this only stops the library registering CORS. Any CORS plugin already
+	 * registered on that instance still applies
+	 */
+	corsOrigin?: string | false
 	/** Trusted proxies */
 	trustProxy?: string | string[] | boolean
 	/**
@@ -319,7 +336,7 @@ export class APIServer<TAuthContext = undefined> {
 			host: config.host ?? process.env.HOST ?? '127.0.0.1',
 			env,
 			logLevel: config.logLevel ?? (process.env.LOG_LEVEL as LogLevel | undefined) ?? 'info',
-			corsOrigin: config.corsOrigin ?? process.env.CORS_ORIGIN ?? '*',
+			corsOrigin: config.corsOrigin ?? parseCorsOriginEnv(process.env.CORS_ORIGIN) ?? '*',
 			trustProxy: config.trustProxy,
 			// The well-known development token is never accepted in production
 			apiToken:
@@ -392,9 +409,11 @@ export class APIServer<TAuthContext = undefined> {
 	 */
 	private registerPlugins(): void {
 		// CORS
-		this.fastify.register(cors, {
-			origin: this.config.corsOrigin,
-		})
+		if (this.config.corsOrigin !== false) {
+			this.fastify.register(cors, {
+				origin: this.config.corsOrigin,
+			})
+		}
 
 		// Rate Limiting
 		this.fastify.register(rateLimit, {

@@ -173,7 +173,7 @@ const app = new APIServer({
   rateLimitMax: 100,            // Max requests per window (default: 100)
   rateLimitWindow: '15m',       // Rate limit window (default: 15m)
   metricsEnabled: true,         // Enable /metrics endpoint (default: true)
-  corsOrigin: '*',              // CORS origin (default: *)
+  corsOrigin: '*',              // CORS origin, or false to send no CORS headers (default: *). This doesn't block simple cross-origin requests such as form posts, so endpoints which change state still need CSRF protection
 });
 
 await app.start(); // Library manages server lifecycle
@@ -226,7 +226,7 @@ API_TOKEN=your-token
 RATE_LIMIT_MAX=100
 RATE_LIMIT_WINDOW=15m
 METRICS_ENABLED=true
-CORS_ORIGIN=*
+CORS_ORIGIN=*                # or false to send no CORS headers
 ```
 
 These are read from `process.env`; the library does not load `.env` files itself. To use one, run with Node's built-in loader (`node --env-file=.env app.js`) or load it yourself before creating the server.

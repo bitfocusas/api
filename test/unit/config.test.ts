@@ -172,6 +172,36 @@ describe('Configuration', () => {
 			expect(res.headers['access-control-allow-methods']).toContain('POST')
 		})
 
+		it('should send no CORS headers when disabled', async () => {
+			const server = createServer({ corsOrigin: false })
+			server.createEndpoint({ method: 'GET', url: '/c', response: z.object({}), handler: async () => ({}) })
+
+			const res = await server.instance.inject({ url: '/c', headers: { origin: 'https://anywhere.test' } })
+
+			expect(res.statusCode).toBe(200)
+			expect(res.headers['access-control-allow-origin']).toBeUndefined()
+		})
+
+		it('should not answer preflight requests when disabled', async () => {
+			const server = createServer({ corsOrigin: false })
+			server.createEndpoint({ method: 'POST', url: '/c', response: z.object({}), handler: async () => ({}) })
+
+			const res = await server.instance.inject({
+				method: 'OPTIONS',
+				url: '/c',
+				headers: { origin: 'https://anywhere.test', 'access-control-request-method': 'POST' },
+			})
+
+			expect(res.headers['access-control-allow-origin']).toBeUndefined()
+			expect(res.headers['access-control-allow-methods']).toBeUndefined()
+		})
+
+		it('should disable CORS from the CORS_ORIGIN env var', () => {
+			vi.stubEnv('CORS_ORIGIN', 'false')
+
+			expect(createServer().serverConfig.corsOrigin).toBe(false)
+		})
+
 		it('should restrict to a configured origin', async () => {
 			const server = createServer({ corsOrigin: 'https://allowed.test' })
 			server.createEndpoint({ method: 'GET', url: '/c', response: z.object({}), handler: async () => ({}) })

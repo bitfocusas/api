@@ -268,7 +268,9 @@ export interface EndpointConfig<
 	}
 	/**
 	 * Whether this endpoint requires authentication
-	 * If true, adds Bearer token security requirement and 401/403 responses
+	 * If true, adds Bearer token security requirement and 401/403 responses.
+	 * The library responds 401 for a missing, invalid or expired token. 403 is documented for handlers to use when
+	 * a valid token is not allowed to do something, such as a role check
 	 * Also automatically applies authentication middleware
 	 */
 	authenticated?: boolean
@@ -588,7 +590,7 @@ export class APIServer<TAuthContext = undefined> {
 					error: z.string().describe('Error name'),
 					message: z.string().describe('Error message'),
 				})
-				.describe('Unauthorized - Missing or invalid authorization header')
+				.describe('Unauthorized - Missing, invalid or expired token')
 
 			responses[403] = z
 				.object({
@@ -596,7 +598,7 @@ export class APIServer<TAuthContext = undefined> {
 					error: z.string().describe('Error name'),
 					message: z.string().describe('Error message'),
 				})
-				.describe('Forbidden - Invalid or expired token')
+				.describe('Forbidden - The token is not allowed to use this endpoint')
 		}
 
 		// Register the route with Fastify after plugins are loaded
@@ -709,9 +711,9 @@ export class APIServer<TAuthContext = undefined> {
 			const result = await this.config.apiToken(token, request)
 
 			if (!result.valid) {
-				return reply.code(403).send({
-					statusCode: 403,
-					error: 'Forbidden',
+				return reply.code(401).send({
+					statusCode: 401,
+					error: 'Unauthorized',
 					message: result.error || 'Invalid token',
 				})
 			}
@@ -723,9 +725,9 @@ export class APIServer<TAuthContext = undefined> {
 		} else {
 			// Static token, compared in constant time
 			if (!tokensMatch(token, this.config.apiToken)) {
-				return reply.code(403).send({
-					statusCode: 403,
-					error: 'Forbidden',
+				return reply.code(401).send({
+					statusCode: 401,
+					error: 'Unauthorized',
 					message: 'Invalid token',
 				})
 			}

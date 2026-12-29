@@ -232,10 +232,10 @@ describe('Custom Auth Example E2E', () => {
 			const response = await supertest(app.instance.server)
 				.get('/profile')
 				.set('Authorization', 'Bearer invalid-token')
-				.expect(403)
+				.expect(401)
 
-			expect(response.body.statusCode).toBe(403)
-			expect(response.body.error).toBe('Forbidden')
+			expect(response.body.statusCode).toBe(401)
+			expect(response.body.error).toBe('Unauthorized')
 			expect(response.body.message).toBe('Invalid or expired token')
 		})
 

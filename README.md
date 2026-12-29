@@ -371,7 +371,7 @@ The library provides flexible authentication with automatic OpenAPI documentatio
 
 Add `authenticated: true` to any endpoint to require Bearer token authentication. This automatically:
 - Adds Bearer auth button in Swagger UI
-- Includes 401/403 error responses in OpenAPI spec
+- Includes 401/403 error responses in OpenAPI spec (the library sends 401 for a missing, invalid or expired token; 403 is for your handlers to send, eg for role checks)
 - Applies authentication middleware
 - Validates tokens before your handler runs
 

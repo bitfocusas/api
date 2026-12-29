@@ -201,8 +201,8 @@ describe('OpenAPI / Swagger', () => {
 			const op = (await getSpec(server)).paths['/private'].get
 
 			expect(Object.keys(op.responses).sort()).toEqual(['200', '400', '401', '403', '500'])
-			expect(op.responses['401'].description).toBe('Unauthorized - Missing or invalid authorization header')
-			expect(op.responses['403'].description).toBe('Forbidden - Invalid or expired token')
+			expect(op.responses['401'].description).toBe('Unauthorized - Missing, invalid or expired token')
+			expect(op.responses['403'].description).toBe('Forbidden - The token is not allowed to use this endpoint')
 			expect(op.security).toEqual([{ bearerAuth: [] }])
 		})
 

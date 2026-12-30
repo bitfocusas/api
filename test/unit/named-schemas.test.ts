@@ -164,6 +164,26 @@ describe('Named schemas', () => {
 		expect(response.properties.bare).toEqual(ref('Input'))
 	})
 
+	it('merges a named schema which only matches once the schemas it uses are merged', async () => {
+		const parentName = uniqueName('Parent')
+		const childName = uniqueName('Child')
+		const Child = z.object({ a: z.string() }).meta({ id: childName })
+		// Named before its child, so it is compared before the child is merged
+		const Parent = z.object({ child: Child }).meta({ id: parentName })
+
+		const server = createServer()
+		server.createEndpoint({
+			method: 'POST',
+			url: '/parent',
+			body: Parent,
+			response: Parent,
+			handler: async (request) => request.body,
+		})
+		const spec = await getSpec(server)
+
+		expect(Object.keys(spec.components.schemas).sort()).toEqual(['ErrorResponse', childName, parentName].sort())
+	})
+
 	it('leaves examples and defaults as they are', async () => {
 		const name = uniqueName('Example')
 		const example = { allOf: [{ $ref: 'literal' }], nested: { additionalProperties: false } }

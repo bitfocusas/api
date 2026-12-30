@@ -226,6 +226,8 @@ export function tidyComponentSchemas<T extends Record<string, unknown>>(document
 	// properties while the request doesn't say is ignored: unknown properties of a request are dropped, so a client
 	// following the stricter description is never refused. Comparing a pair after renaming the references to pairs
 	// already merged can show it is the same too, so this repeats until nothing changes
+	// Read more than once, so not an iterator
+	const givenNames = new Set(names)
 	const renames = new Map<string, string>()
 	const rewriteRefs = (value: unknown) => {
 		forEachValue(value, (key, child, parent) => {
@@ -236,7 +238,7 @@ export function tidyComponentSchemas<T extends Record<string, unknown>>(document
 	}
 	for (let changed = true; changed; ) {
 		changed = false
-		for (const outputName of names) {
+		for (const outputName of givenNames) {
 			const name = `${outputName}Input`
 			if (!(name in schemas) || renames.has(name)) continue
 

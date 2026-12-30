@@ -24,7 +24,7 @@
 		"build": "tsc",
 		"dev": "tsc --watch",
 		"typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
-		"prepublishOnly": "npm run build",
+		"prepublishOnly": "yarn build",
 		"example:simple": "tsx examples/simple.ts",
 		"example:basic": "tsx examples/basic.ts",
 		"example:auth": "tsx examples/custom-auth.ts",
@@ -39,7 +39,7 @@
 		"test:dist": "node test/package/smoke.mjs",
 		"lint": "biome check",
 		"release": "release-it",
-		"prepare": "husky"
+		"postinstall": "husky"
 	},
 	"keywords": [
 		"fastify",

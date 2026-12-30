@@ -13,7 +13,7 @@
 		"releaseName": "v${version}"
 	},
 	"hooks": {
-		"before:init": ["npm run typecheck", "npm test"]
+		"before:init": ["yarn typecheck", "yarn test"]
 	},
 	"plugins": {
 		"@release-it/conventional-changelog": {

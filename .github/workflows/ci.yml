@@ -28,7 +28,10 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - run: yarn install
+      # Node 25+ no longer bundles corepack, which provides the Yarn version from packageManager
+      - run: npm install -g corepack && corepack enable
+      # No lockfile is committed, and Yarn 4 refuses to create one in CI by default
+      - run: yarn install --no-immutable
       - run: yarn lint
       - run: yarn typecheck
 
@@ -46,7 +49,10 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node-version }}
-      - run: yarn install
+      # Node 25+ no longer bundles corepack, which provides the Yarn version from packageManager
+      - run: npm install -g corepack && corepack enable
+      # No lockfile is committed, and Yarn 4 refuses to create one in CI by default
+      - run: yarn install --no-immutable
       - name: Run tests
         run: yarn test:coverage
       - name: Build

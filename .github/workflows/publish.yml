@@ -40,15 +40,21 @@ jobs:
             exit 1
           fi
 
-      - run: yarn install
+      # Node 25+ no longer bundles corepack, which provides the Yarn version from packageManager
+      - run: npm install -g corepack && corepack enable
+      # No lockfile is committed, and Yarn 4 refuses to create one in CI by default
+      - run: yarn install --no-immutable
       - run: yarn lint
       - run: yarn typecheck
       - run: yarn test
       - run: yarn build
       - run: yarn test:dist
 
+      # postinstall sets up husky git hooks for development; it must not run for consumers
       - name: Pack
-        run: npm pack --ignore-scripts
+        run: |
+          npm pkg delete scripts.postinstall
+          npm pack --ignore-scripts
 
       - uses: actions/upload-artifact@v7
         with:

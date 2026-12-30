@@ -136,6 +136,57 @@ describe('Named schemas', () => {
 		expect(body.properties.withDefault).toEqual(ref(`${differentName}Input`))
 	})
 
+	it('keeps a name which ends in Input', async () => {
+		const requestName = `${uniqueName('Create')}Input`
+		const Request = z.object({ a: z.string() }).meta({ id: requestName })
+		// Differs between requests and responses, so has an InputInput version too
+		const Bare = z.object({ b: z.string().default('x') }).meta({ id: 'Input' })
+
+		const server = createServer()
+		server.createEndpoint({
+			method: 'POST',
+			url: '/create',
+			body: z.object({ request: Request, bare: Bare }),
+			response: z.object({ bare: Bare }),
+			handler: async (request) => ({ bare: request.body.bare }),
+		})
+		const spec = await getSpec(server)
+
+		const schemas = spec.components.schemas
+		expect(Object.keys(schemas).sort()).toEqual(['ErrorResponse', 'Input', 'InputInput', requestName].sort())
+		expect(schemas.Input.required).toEqual(['b'])
+		expect(schemas.InputInput.required).toBeUndefined()
+
+		const body = spec.paths['/create'].post.requestBody.content['application/json'].schema
+		expect(body.properties.request).toEqual(ref(requestName))
+		expect(body.properties.bare).toEqual(ref('InputInput'))
+		const response = spec.paths['/create'].post.responses['200'].content['application/json'].schema
+		expect(response.properties.bare).toEqual(ref('Input'))
+	})
+
+	it('leaves examples and defaults as they are', async () => {
+		const name = uniqueName('Example')
+		const example = { allOf: [{ $ref: 'literal' }], nested: { additionalProperties: false } }
+		const Example = z
+			.object({ data: z.record(z.string(), z.unknown()).default({ $ref: `#/components/schemas/${name}Input` }) })
+			.meta({ id: name, examples: [{ data: example }] })
+
+		const server = createServer()
+		server.createEndpoint({
+			method: 'POST',
+			url: '/example',
+			body: z.object({ example: Example }),
+			response: z.object({ example: Example }),
+			handler: async (request) => request.body,
+		})
+		const spec = await getSpec(server)
+
+		for (const schema of [spec.components.schemas[name], spec.components.schemas[`${name}Input`]]) {
+			expect(schema.examples).toEqual([{ data: example }])
+			expect(schema.properties.data.default).toEqual({ $ref: `#/components/schemas/${name}Input` })
+		}
+	})
+
 	it('refers to a named schema from a copy of it with its own description', async () => {
 		const name = uniqueName('Address')
 		const Address = z.object({ street: z.string() }).meta({ id: name })

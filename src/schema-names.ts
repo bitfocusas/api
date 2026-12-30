@@ -126,28 +126,61 @@ export class RouteSchemaRegistry {
 	}
 }
 
-/** Visit every value in an OpenAPI document */
+/** Keywords whose value is data, such as an example, rather than part of a schema or document */
+const LITERAL_KEYWORDS = new Set(['const', 'default', 'enum', 'example', 'examples'])
+
+/** Keywords whose value is a map, keyed by names which can be the same as a keyword (eg a property called default) */
+const NAME_MAPS = new Set([
+	'$defs',
+	'callbacks',
+	'content',
+	'definitions',
+	'dependentSchemas',
+	'encoding',
+	'headers',
+	'links',
+	'parameters',
+	'paths',
+	'patternProperties',
+	'properties',
+	'requestBodies',
+	'response',
+	'responses',
+	'schemas',
+	'securitySchemes',
+	'webhooks',
+])
+
+function isObject(value: unknown): value is Record<string, unknown> {
+	return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** Visit every value in an OpenAPI document or JSON schema, other than those inside data such as examples */
 function forEachValue(
 	value: unknown,
 	callback: (key: string, value: unknown, parent: Record<string, unknown>) => void,
+	isNameMap = false,
 ) {
 	if (Array.isArray(value)) {
 		for (const item of value) forEachValue(item, callback)
-	} else if (typeof value === 'object' && value !== null) {
+	} else if (isObject(value)) {
 		for (const [key, child] of Object.entries(value)) {
-			callback(key, child, value as Record<string, unknown>)
-			forEachValue(child, callback)
+			if (!isNameMap && LITERAL_KEYWORDS.has(key)) continue
+			callback(key, child, value)
+			forEachValue(child, callback, !isNameMap && NAME_MAPS.has(key))
 		}
 	}
 }
 
-/** Visit every object in a JSON value, including the value itself */
+/** Visit every object in an OpenAPI document or JSON schema, including the value itself, other than inside data */
 function forEachObject(value: unknown, callback: (object: Record<string, unknown>) => void) {
 	if (Array.isArray(value)) {
 		for (const item of value) forEachObject(item, callback)
-	} else if (typeof value === 'object' && value !== null) {
-		callback(value as Record<string, unknown>)
-		for (const child of Object.values(value)) forEachObject(child, callback)
+	} else if (isObject(value)) {
+		callback(value)
+		forEachValue(value, (_key, child) => {
+			if (isObject(child)) callback(child)
+		})
 	}
 }
 
@@ -171,8 +204,10 @@ const COMPONENT_REF_PREFIX = '#/components/schemas/'
  * The schemas are generated for both requests and responses, with `Input` added to the name of the request one, as
  * they can differ (eg a field with a default is optional in a request but always present in a response). The request
  * one is merged into the response one when they are the same, and any schema no route uses is removed.
+ *
+ * @param names The names given to the schemas, so that one which ends in `Input` itself isn't taken for a request one
  */
-export function tidyComponentSchemas<T extends Record<string, unknown>>(document: T): T {
+export function tidyComponentSchemas<T extends Record<string, unknown>>(document: T, names: Iterable<string>): T {
 	// Move what prepareRouteSchema put in an allOf back next to the $ref, which OpenAPI 3.1 allows
 	forEachObject(document, (object) => {
 		const allOf = object.allOf
@@ -201,9 +236,9 @@ export function tidyComponentSchemas<T extends Record<string, unknown>>(document
 	}
 	for (let changed = true; changed; ) {
 		changed = false
-		for (const name of Object.keys(schemas)) {
-			if (!name.endsWith('Input') || renames.has(name)) continue
-			const outputName = name.slice(0, -'Input'.length)
+		for (const outputName of names) {
+			const name = `${outputName}Input`
+			if (!(name in schemas) || renames.has(name)) continue
 
 			let same = !(outputName in schemas)
 			if (!same) {

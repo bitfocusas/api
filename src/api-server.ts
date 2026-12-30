@@ -523,6 +523,7 @@ export class APIServer<TAuthContext = undefined> {
 			transformObject: (document) =>
 				tidyComponentSchemas(
 					createJsonSchemaTransformObject({ schemaRegistry: this.routeSchemas.registry })(document),
+					this.routeSchemas.registry._idmap.keys(),
 				),
 		})
 

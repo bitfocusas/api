@@ -1,5 +1,15 @@
 # Changelog
 
+# [2.2.0](https://github.com/bitfocusas/api/compare/v2.1.0...v2.2.0) (2026-12-30)
+
+### Bug Fixes
+
+* fix: keep the code of 401 and 403 responses from authenticated endpoints ([#5](https://github.com/bitfocusas/api/issues/5)) ([58f6014](https://github.com/bitfocusas/api/commit/58f6014aee4d363e86f3731af6be3112e0fcee5c))
+
+### Features
+
+* named schemas in the openapi document, and docsEnabled ([#6](https://github.com/bitfocusas/api/issues/6)) ([c556f66](https://github.com/bitfocusas/api/commit/c556f662f5525c3e08a9e024b29ad0911267c04c))
+
 # [2.1.0](https://github.com/bitfocusas/api/compare/v2.0.1...v2.1.0) (2026-12-30)
 
 * fix!: respond 401 rather than 403 to an invalid or expired token ([366bb2a](https://github.com/bitfocusas/api/commit/366bb2a6cd03ff555f8185c87c7528f2b602fd35))

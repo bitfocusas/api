@@ -239,6 +239,11 @@ export interface APIServerConfig<TAuthContext = unknown> {
 	rateLimitAllow?: string[]
 	/** Enable Prometheus metrics endpoint at /metrics (default: true) */
 	metricsEnabled?: boolean
+	/**
+	 * Serve Swagger UI at /docs (default: true). The OpenAPI document is generated either way, and is available
+	 * from `app.instance.swagger()`
+	 */
+	docsEnabled?: boolean
 	/** API title for Swagger docs (default: API Documentation) */
 	apiTitle?: string
 	/** API description for Swagger docs */
@@ -374,6 +379,7 @@ export class APIServer<TAuthContext = undefined> {
 			rateLimitWindow: config.rateLimitWindow ?? process.env.RATE_LIMIT_WINDOW ?? '15m',
 			rateLimitAllow: config.rateLimitAllow ?? [],
 			metricsEnabled: config.metricsEnabled ?? process.env.METRICS_ENABLED !== 'false',
+			docsEnabled: config.docsEnabled ?? process.env.DOCS_ENABLED !== 'false',
 			apiTitle: config.apiTitle ?? 'API Documentation',
 			apiDescription: config.apiDescription ?? 'API built with Fastify, Zod, and TypeScript',
 			apiVersion: config.apiVersion ?? '1.0.0',
@@ -510,6 +516,8 @@ export class APIServer<TAuthContext = undefined> {
 			},
 			transform: jsonSchemaTransform,
 		})
+
+		if (!this.config.docsEnabled) return
 
 		this.fastify.register(swaggerUi, {
 			routePrefix: '/docs',
@@ -800,7 +808,7 @@ export class APIServer<TAuthContext = undefined> {
 	private logReady(message: string, origin: string): void {
 		this.fastify.log.info(
 			{
-				docs: `${origin}/docs`,
+				...(this.config.docsEnabled ? { docs: `${origin}/docs` } : {}),
 				...(this.config.metricsEnabled ? { metrics: `${origin}/metrics` } : {}),
 				rateLimit: `${this.config.rateLimitMax} requests per ${this.config.rateLimitWindow}`,
 			},

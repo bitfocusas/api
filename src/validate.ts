@@ -1,23 +1,27 @@
 import { z } from 'zod'
+import { nameLibrarySchema } from './schema-names.js'
 
 /**
  * Standard error response schema that matches Fastify's error format
  */
-export const ErrorResponseSchema = z.object({
-	statusCode: z.number().int().describe('HTTP status code'),
-	code: z.string().optional().describe('Error code'),
-	error: z.string().describe('Error name'),
-	message: z.string().describe('Error message'),
-	details: z
-		.array(
-			z.object({
-				field: z.string().describe('Location of the invalid value, e.g. body.email'),
-				message: z.string().describe('What is wrong with the value'),
-			}),
-		)
-		.optional()
-		.describe('Per-field validation errors'),
-})
+export const ErrorResponseSchema = nameLibrarySchema(
+	z.object({
+		statusCode: z.number().int().describe('HTTP status code'),
+		code: z.string().optional().describe('Error code'),
+		error: z.string().describe('Error name'),
+		message: z.string().describe('Error message'),
+		details: z
+			.array(
+				z.object({
+					field: z.string().describe('Location of the invalid value, e.g. body.email'),
+					message: z.string().describe('What is wrong with the value'),
+				}),
+			)
+			.optional()
+			.describe('Per-field validation errors'),
+	}),
+	'ErrorResponse',
+)
 
 /**
  * Helper to create standard response schemas with error responses included

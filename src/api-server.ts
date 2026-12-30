@@ -10,7 +10,12 @@ import swagger from '@fastify/swagger'
 import swaggerUi from '@fastify/swagger-ui'
 import rateLimit from '@fastify/rate-limit'
 import fastifyMetrics, { type IMetricsPluginRegisterOptions } from 'fastify-metrics'
-import { serializerCompiler, validatorCompiler, jsonSchemaTransform } from 'fastify-type-provider-zod'
+import {
+	createJsonSchemaTransform,
+	createJsonSchemaTransformObject,
+	serializerCompiler,
+	validatorCompiler,
+} from 'fastify-type-provider-zod'
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { z } from 'zod'
@@ -21,6 +26,7 @@ import {
 	ResponseValidationError,
 	NotFoundError,
 } from './validate.js'
+import { applyStrict, prepareRouteSchema, RouteSchemaRegistry, tidyComponentSchemas } from './schema-names.js'
 
 // fastify-metrics is CommonJS with an `exports.default`, which Node's ESM loader exposes as `.default`
 // (bundlers and test runners may already unwrap it)
@@ -79,17 +85,6 @@ function isPinoPrettyAvailable(): boolean {
 	} catch {
 		return false
 	}
-}
-
-/**
- * Helper function to apply strict validation to a Zod schema
- * Only applies strict() to object schemas that support it
- */
-function applyStrict<T extends z.ZodTypeAny>(schema: T): T {
-	if (schema instanceof z.ZodObject) {
-		return schema.strict() as unknown as T
-	}
-	return schema
 }
 
 /**
@@ -359,6 +354,8 @@ export class APIServer<TAuthContext = undefined> {
 	}
 	private started = false
 	private ownsFastifyInstance = false
+	/** The schemas used by the routes, which are named in the OpenAPI document */
+	private readonly routeSchemas = new RouteSchemaRegistry()
 
 	constructor(config: APIServerConfig<TAuthContext> = {}) {
 		// Merge with defaults, prioritizing config over env vars
@@ -434,6 +431,12 @@ export class APIServer<TAuthContext = undefined> {
 		this.fastify.setValidatorCompiler(validatorCompiler)
 		this.fastify.setSerializerCompiler(serializerCompiler)
 
+		// Collect the schemas of every route, including ones added directly to the Fastify instance, so that named
+		// ones are shared in the OpenAPI document
+		this.fastify.addHook('onRoute', (route) => {
+			this.routeSchemas.addRouteSchema(route.schema)
+		})
+
 		// Register plugins at root level - these must be registered before any routes
 		this.registerPlugins()
 	}
@@ -488,6 +491,7 @@ export class APIServer<TAuthContext = undefined> {
 		}
 
 		// Swagger documentation - must be registered before routes
+		const transformRoute = createJsonSchemaTransform({ schemaRegistry: this.routeSchemas.registry })
 		this.fastify.register(swagger, {
 			openapi: {
 				openapi: '3.1.0',
@@ -514,7 +518,12 @@ export class APIServer<TAuthContext = undefined> {
 					},
 				},
 			},
-			transform: jsonSchemaTransform,
+			transform: (document) =>
+				prepareRouteSchema(transformRoute(document), document.schema?.response, this.routeSchemas.registry),
+			transformObject: (document) =>
+				tidyComponentSchemas(
+					createJsonSchemaTransformObject({ schemaRegistry: this.routeSchemas.registry })(document),
+				),
 		})
 
 		if (!this.config.docsEnabled) return

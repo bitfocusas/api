@@ -166,7 +166,8 @@ describe('OpenAPI / Swagger', () => {
 				response: z.object({ ok: z.boolean() }),
 				handler: async () => ({ ok: true }),
 			})
-			const op = (await getSpec(server)).paths['/public'].get
+			const spec = await getSpec(server)
+			const op = spec.paths['/public'].get
 
 			expect(Object.keys(op.responses).sort()).toEqual(['200', '400', '500'])
 			expect(op.responses['200'].content['application/json'].schema).toEqual({
@@ -177,12 +178,15 @@ describe('OpenAPI / Swagger', () => {
 			})
 			expect(op.responses['400'].description).toBe('Validation error')
 			expect(op.responses['500'].description).toBe('Internal server error')
-			expect(op.responses['400'].content['application/json'].schema.required).toEqual([
-				'statusCode',
-				'error',
-				'message',
-			])
-			expect(op.responses['400'].content['application/json'].schema.properties.details).toMatchObject({
+			// The error responses share one schema
+			for (const status of ['400', '500']) {
+				expect(op.responses[status].content['application/json'].schema).toEqual({
+					$ref: '#/components/schemas/ErrorResponse',
+				})
+			}
+			const errorResponse = spec.components.schemas.ErrorResponse
+			expect(errorResponse.required).toEqual(['statusCode', 'error', 'message'])
+			expect(errorResponse.properties.details).toMatchObject({
 				type: 'array',
 				items: { type: 'object', required: ['field', 'message'] },
 			})

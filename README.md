@@ -112,6 +112,21 @@ app.createEndpoint({
 - Helps frontend developers understand your API
 - Types and documentation stay in sync
 
+### Shared Schemas with `.meta({ id })`
+
+Give a schema an id to have it listed once under `components.schemas` in the OpenAPI document, and referenced from every endpoint which uses it, rather than repeated in each:
+
+```typescript
+const UserSchema = z
+  .object({
+    id: z.string(),
+    email: z.string().email(),
+  })
+  .meta({ id: 'User', description: 'A user account' });
+```
+
+Only the schemas your endpoints use are listed. When a schema reads differently in a request than in a response (for example a field with a default is optional in a request), the request one is listed as `UserInput`. The library's own error responses are listed as `ErrorResponse`.
+
 ### Production Deployment
 
 For production environments, always set `NODE_ENV=production` or explicitly configure the `env` option:
@@ -173,6 +188,7 @@ const app = new APIServer({
   rateLimitMax: 100,            // Max requests per window (default: 100)
   rateLimitWindow: '15m',       // Rate limit window (default: 15m)
   metricsEnabled: true,         // Enable /metrics endpoint (default: true)
+  docsEnabled: true,            // Serve Swagger UI at /docs (default: true, or DOCS_ENABLED=false). app.instance.swagger() still works when off
   corsOrigin: '*',              // CORS origin, or false to send no CORS headers (default: *). This doesn't block simple cross-origin requests such as form posts, so endpoints which change state still need CSRF protection
 });
 

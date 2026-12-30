@@ -371,7 +371,7 @@ The library provides flexible authentication with automatic OpenAPI documentatio
 
 Add `authenticated: true` to any endpoint to require Bearer token authentication. This automatically:
 - Adds Bearer auth button in Swagger UI
-- Includes 401/403 error responses in OpenAPI spec
+- Includes 401/403 error responses in OpenAPI spec (the library sends 401 for a missing, invalid or expired token; 403 is for your handlers to send, eg for role checks)
 - Applies authentication middleware
 - Validates tokens before your handler runs
 
@@ -521,6 +521,23 @@ app.instance.register(async (scope) => {
   scope.post('/admin/settings', async () => ({ success: true }));
 });
 ```
+
+#### Allowing Requests Without a Token
+
+By default a request to an authenticated endpoint without an `Authorization` header gets a 401. Set `anonymousAuth` to decide for yourself, for example to leave an application open until its owner has set up credentials:
+
+```typescript
+const app = new APIServer<AuthContext>({
+  apiToken: async (token) => validateTokenInDatabase(token),
+  // Called only when there is no Authorization header
+  anonymousAuth: async () => {
+    if (await hasAnyUsers()) return { valid: false }; // 401 as usual
+    return { valid: true, context: { userId: 'setup', role: 'admin', permissions: [] } };
+  },
+});
+```
+
+A request that sends a malformed or invalid token is always rejected, `anonymousAuth` is not called for it.
 
 ### `app.instance`
 

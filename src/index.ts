@@ -17,6 +17,7 @@ export {
 	type EndpointRateLimitConfig,
 	type AuthValidationResult,
 	type ApiTokenValidator,
+	type AnonymousAuthHandler,
 	type LogLevel,
 } from './api-server.js'
 

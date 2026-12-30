@@ -378,10 +378,10 @@ describe('APIServer', () => {
 			const response = await supertest(server.instance.server)
 				.get('/protected')
 				.set('Authorization', 'Bearer invalid-token')
-				.expect(403)
+				.expect(401)
 
-			expect(response.body.statusCode).toBe(403)
-			expect(response.body.error).toBe('Forbidden')
+			expect(response.body.statusCode).toBe(401)
+			expect(response.body.error).toBe('Unauthorized')
 			expect(response.body.message).toBe('Invalid token')
 		})
 
@@ -487,9 +487,9 @@ describe('APIServer', () => {
 			const response = await supertest(server.instance.server)
 				.get('/protected')
 				.set('Authorization', 'Bearer invalid-token')
-				.expect(403)
+				.expect(401)
 
-			expect(response.body.statusCode).toBe(403)
+			expect(response.body.statusCode).toBe(401)
 			expect(response.body.message).toBe('Custom error message')
 		})
 	})

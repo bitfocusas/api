@@ -37,7 +37,7 @@ describe('Authentication', () => {
 			)
 			expect(
 				(await server.instance.inject({ url: '/protected', headers: bearer(DEFAULT_TOKEN) })).statusCode,
-			).toBe(403)
+			).toBe(401)
 		})
 
 		it.each(['secre', 'secret2', 'Secret', 'x'.repeat(10_000)])(
@@ -48,7 +48,7 @@ describe('Authentication', () => {
 
 				const res = await server.instance.inject({ url: '/protected', headers: bearer(token) })
 
-				expect(res.statusCode).toBe(403)
+				expect(res.statusCode).toBe(401)
 				expect(res.json().message).toBe('Invalid token')
 			},
 		)
@@ -75,7 +75,7 @@ describe('Authentication', () => {
 				401,
 				'Invalid authorization header format. Expected: Bearer <token>',
 			],
-			['wrong token', 'Bearer nope', 403, 'Invalid token'],
+			['wrong token', 'Bearer nope', 401, 'Invalid token'],
 		])('should reject %s', async (_name, authorization, statusCode, message) => {
 			const server = createServer()
 			const handler = addProtected(server)
@@ -88,7 +88,7 @@ describe('Authentication', () => {
 			expect(res.statusCode).toBe(statusCode)
 			expect(res.json()).toEqual({
 				statusCode,
-				error: statusCode === 401 ? 'Unauthorized' : 'Forbidden',
+				error: 'Unauthorized',
 				message,
 			})
 			expect(handler).not.toHaveBeenCalled()
@@ -157,7 +157,7 @@ describe('Authentication', () => {
 			).toBe(200)
 			expect(
 				(await server.instance.inject({ url: '/protected', headers: bearer(DEFAULT_TOKEN) })).statusCode,
-			).toBe(403)
+			).toBe(401)
 			vi.unstubAllEnvs()
 		})
 
@@ -218,8 +218,8 @@ describe('Authentication', () => {
 			expect(ok.json()).toEqual({ userId: 7 })
 
 			const bad = await server.instance.inject({ url: '/me', headers: bearer('bad') })
-			expect(bad.statusCode).toBe(403)
-			expect(bad.json()).toEqual({ statusCode: 403, error: 'Forbidden', message: 'Invalid token' })
+			expect(bad.statusCode).toBe(401)
+			expect(bad.json()).toEqual({ statusCode: 401, error: 'Unauthorized', message: 'Invalid token' })
 		})
 
 		it('should use the error message from the validator', async () => {
@@ -228,7 +228,7 @@ describe('Authentication', () => {
 
 			const res = await server.instance.inject({ url: '/protected', headers: bearer('x') })
 
-			expect(res.statusCode).toBe(403)
+			expect(res.statusCode).toBe(401)
 			expect(res.json().message).toBe('Token expired')
 		})
 
@@ -273,6 +273,90 @@ describe('Authentication', () => {
 		})
 	})
 
+	describe('anonymousAuth', () => {
+		function addMe(server: AnyAPIServer) {
+			server.createEndpoint({
+				method: 'GET',
+				url: '/me',
+				authenticated: true,
+				response: z.object({ user: z.string().nullable() }),
+				handler: async (request) => ({ user: (request.auth as { user: string } | undefined)?.user ?? null }),
+			})
+		}
+
+		it('should let a request without a token through when it accepts it, with its context', async () => {
+			const anonymousAuth = vi.fn(() => ({ valid: true, context: { user: 'anonymous' } }))
+			const server = createServer<{ user: string }>({ apiToken: 'secret', anonymousAuth })
+			addMe(server)
+
+			const res = await server.instance.inject({ url: '/me' })
+
+			expect(res.statusCode).toBe(200)
+			expect(res.json()).toEqual({ user: 'anonymous' })
+			expect(anonymousAuth).toHaveBeenCalledTimes(1)
+			expect((anonymousAuth.mock.calls[0] as unknown[])[0]).toHaveProperty('url', '/me')
+		})
+
+		it('should reject a request without a token with 401 when it refuses it', async () => {
+			const server = createServer({ apiToken: 'secret', anonymousAuth: async () => ({ valid: false }) })
+			const handler = addProtected(server)
+
+			const res = await server.instance.inject({ url: '/protected' })
+
+			expect(res.statusCode).toBe(401)
+			expect(res.json()).toEqual({
+				statusCode: 401,
+				error: 'Unauthorized',
+				message: 'Missing authorization header',
+			})
+			expect(handler).not.toHaveBeenCalled()
+		})
+
+		it.each([
+			['empty header', ''],
+			['malformed header', 'Token x'],
+			['invalid token', 'Bearer nope'],
+		])('should not be consulted for a %s', async (_name, authorization) => {
+			const anonymousAuth = vi.fn(() => ({ valid: true }))
+			const server = createServer({ apiToken: 'secret', anonymousAuth })
+			addProtected(server)
+
+			const res = await server.instance.inject({ url: '/protected', headers: { authorization } })
+
+			expect(res.statusCode).toBe(401)
+			expect(anonymousAuth).not.toHaveBeenCalled()
+		})
+
+		it('should not affect requests with a valid token', async () => {
+			const anonymousAuth = vi.fn(() => ({ valid: false }))
+			const server = createServer<{ user: string }>({
+				apiToken: (token) => ({ valid: token === 'good', context: { user: 'alice' } }),
+				anonymousAuth,
+			})
+			addMe(server)
+
+			const res = await server.instance.inject({ url: '/me', headers: bearer('good') })
+
+			expect(res.json()).toEqual({ user: 'alice' })
+			expect(anonymousAuth).not.toHaveBeenCalled()
+		})
+
+		it('should return 500 when it throws', async () => {
+			const server = createServer({
+				apiToken: 'secret',
+				anonymousAuth: () => {
+					throw new Error('db down')
+				},
+			})
+			const handler = addProtected(server)
+
+			const res = await server.instance.inject({ url: '/protected' })
+
+			expect(res.statusCode).toBe(500)
+			expect(handler).not.toHaveBeenCalled()
+		})
+	})
+
 	describe('authenticateToken as a hook', () => {
 		it('should protect plain Fastify routes in a scope', async () => {
 			const server = createServer({ apiToken: 'secret' })
@@ -282,7 +366,7 @@ describe('Authentication', () => {
 			})
 
 			expect((await server.instance.inject({ url: '/admin' })).statusCode).toBe(401)
-			expect((await server.instance.inject({ url: '/admin', headers: bearer('nope') })).statusCode).toBe(403)
+			expect((await server.instance.inject({ url: '/admin', headers: bearer('nope') })).statusCode).toBe(401)
 
 			const ok = await server.instance.inject({ url: '/admin', headers: bearer('secret') })
 			expect(ok.statusCode).toBe(200)

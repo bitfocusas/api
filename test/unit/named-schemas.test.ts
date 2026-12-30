@@ -184,6 +184,24 @@ describe('Named schemas', () => {
 		expect(Object.keys(spec.components.schemas).sort()).toEqual(['ErrorResponse', childName, parentName].sort())
 	})
 
+	it('refuses a name which is another name with Input added', async () => {
+		// The request copy of User would be named UserInput too. tidyComponentSchemas relies on this being refused,
+		// as it would otherwise take the UserInput schema for the request copy of User
+		const name = uniqueName('User')
+		const User = z.object({ a: z.string() }).meta({ id: name })
+		const UserInput = z.object({ a: z.string() }).meta({ id: `${name}Input` })
+
+		const server = createServer()
+		server.createEndpoint({
+			method: 'GET',
+			url: '/users',
+			response: z.object({ user: User, input: UserInput }),
+			handler: async () => ({ user: { a: '' }, input: { a: '' } }),
+		})
+
+		await expect(getSpec(server)).rejects.toThrow(/Collision detected/)
+	})
+
 	it('leaves examples and defaults as they are', async () => {
 		const name = uniqueName('Example')
 		const example = { allOf: [{ $ref: 'literal' }], nested: { additionalProperties: false } }

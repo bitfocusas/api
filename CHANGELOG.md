@@ -1,5 +1,24 @@
 # Changelog
 
+# [2.1.0](https://github.com/bitfocusas/api/compare/v2.0.1...v2.1.0) (2026-12-30)
+
+* fix!: respond 401 rather than 403 to an invalid or expired token ([366bb2a](https://github.com/bitfocusas/api/commit/366bb2a6cd03ff555f8185c87c7528f2b602fd35))
+
+### Bug Fixes
+
+* do not call anonymousAuth for an empty Authorization header ([c4c1206](https://github.com/bitfocusas/api/commit/c4c12067fcf068bf3b8fc63aafa29c183fc141e6))
+* harden auth, logging and dependency floors against recent advisories ([#2](https://github.com/bitfocusas/api/issues/2)) ([8894a70](https://github.com/bitfocusas/api/commit/8894a70bb51f4d0d5b498c7fafc1e8f5252704d2))
+
+### Features
+
+* allow CORS to be disabled with corsOrigin: false ([#3](https://github.com/bitfocusas/api/issues/3)) ([7307fa2](https://github.com/bitfocusas/api/commit/7307fa2bf8862718c300fcc469bc2f56dd12b744))
+* let anonymousAuth allow requests without a token ([b39e75d](https://github.com/bitfocusas/api/commit/b39e75d1637b3aa11d1da4e8e0f1c2d767ec02c0))
+
+### BREAKING CHANGES
+
+* invalid tokens, and tokens a custom validator rejects, now get
+  401 Unauthorized instead of 403 Forbidden.
+
 ## [2.0.1](https://github.com/bitfocusas/api/compare/v2.0.0...v2.0.1) (2026-11-06)
 
 ### Bug Fixes

@@ -273,6 +273,37 @@ describe('Authentication', () => {
 		})
 	})
 
+	describe('error responses', () => {
+		it('should keep the code of a 403 sent by a handler, and of a thrown error', async () => {
+			const server = createServer()
+			server.createEndpoint({
+				method: 'GET',
+				url: '/sent',
+				authenticated: true,
+				response: z.object({}),
+				handler: async (_request, reply) =>
+					reply
+						.code(403)
+						.send({ statusCode: 403, code: 'ADMIN_REQUIRED', error: 'Forbidden', message: 'No' }),
+			})
+			server.createEndpoint({
+				method: 'GET',
+				url: '/thrown',
+				authenticated: true,
+				response: z.object({}),
+				handler: async () => {
+					throw Object.assign(new Error('No'), { statusCode: 403, code: 'ADMIN_REQUIRED' })
+				},
+			})
+
+			for (const url of ['/sent', '/thrown']) {
+				const res = await server.instance.inject({ url, headers: bearer() })
+				expect(res.statusCode).toBe(403)
+				expect(res.json()).toMatchObject({ statusCode: 403, code: 'ADMIN_REQUIRED', message: 'No' })
+			}
+		})
+	})
+
 	describe('anonymousAuth', () => {
 		function addMe(server: AnyAPIServer) {
 			server.createEndpoint({

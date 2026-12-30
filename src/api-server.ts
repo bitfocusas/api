@@ -14,7 +14,13 @@ import { serializerCompiler, validatorCompiler, jsonSchemaTransform } from 'fast
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { z } from 'zod'
-import { createStandardResponses, ValidationError, ResponseValidationError, NotFoundError } from './validate.js'
+import {
+	createStandardResponses,
+	ErrorResponseSchema,
+	ValidationError,
+	ResponseValidationError,
+	NotFoundError,
+} from './validate.js'
 
 // fastify-metrics is CommonJS with an `exports.default`, which Node's ESM loader exposes as `.default`
 // (bundlers and test runners may already unwrap it)
@@ -606,21 +612,9 @@ export class APIServer<TAuthContext = undefined> {
 
 		// Add auth error responses if endpoint requires authentication
 		if (endpointConfig.authenticated) {
-			responses[401] = z
-				.object({
-					statusCode: z.number().describe('HTTP status code'),
-					error: z.string().describe('Error name'),
-					message: z.string().describe('Error message'),
-				})
-				.describe('Unauthorized - Missing, invalid or expired token')
-
-			responses[403] = z
-				.object({
-					statusCode: z.number().describe('HTTP status code'),
-					error: z.string().describe('Error name'),
-					message: z.string().describe('Error message'),
-				})
-				.describe('Forbidden - The token is not allowed to use this endpoint')
+			// The same schema as the other errors, so that fields such as a code sent by a handler are kept
+			responses[401] = ErrorResponseSchema.describe('Unauthorized - Missing, invalid or expired token')
+			responses[403] = ErrorResponseSchema.describe('Forbidden - The token is not allowed to use this endpoint')
 		}
 
 		// Register the route with Fastify after plugins are loaded
